@@ -6,10 +6,13 @@ import android.content.Intent
 import android.graphics.*
 import android.graphics.pdf.PdfDocument
 import android.provider.MediaStore
+import android.text.TextPaint
+import android.text.TextUtils
 import androidx.core.content.FileProvider
 import java.io.File
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.min
 
 /** Draws measurement lines. [s] = imageWidth / 1000 so the look is the same at any resolution. */
 object Renderer {
@@ -66,6 +69,59 @@ object Exporter {
         return b
     }
 
+
+    /** Photo with lines burned in, downscaled so its longer side is roughly [maxSide]..2*[maxSide] px. */
+    fun renderScaled(p: Photo, maxSide: Int): Bitmap {
+        val f = Store.file(p).path
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f, o)
+        var s = 1
+        while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= maxSide) s *= 2
+        val b = BitmapFactory.decodeFile(f, BitmapFactory.Options().apply { inSampleSize = s; inMutable = true })
+            ?: return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(b)
+        cv.scale(1f / s, 1f / s)
+        Renderer.draw(cv, p.lines.toList(), o.outWidth / 1000f)
+        return b
+    }
+
+    /**
+     * One A4 PDF for a whole group: [perPage] photos (2, 3 or 4) per page, each with its name as a caption.
+     * 2 and 3 = one column (wide photos), 4 = 2x2 grid.
+     */
+    fun groupPdf(c: Context, name: String, photos: List<Photo>, perPage: Int): File {
+        val pw = 595; val ph = 842
+        val margin = 36f; val gap = 14f; val capH = 24f
+        val cols = if (perPage >= 4) 2 else 1
+        val rows = if (perPage >= 4) 2 else perPage
+        val cw = (pw - 2 * margin - gap * (cols - 1)) / cols
+        val ch = (ph - 2 * margin - gap * (rows - 1)) / rows
+        val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f; color = Color.BLACK; textAlign = Paint.Align.CENTER }
+        val doc = PdfDocument()
+        photos.chunked(perPage).forEachIndexed { pi, chunk ->
+            val page = doc.startPage(PdfDocument.PageInfo.Builder(pw, ph, pi + 1).create())
+            chunk.forEachIndexed { i, p ->
+                val x = margin + (i % cols) * (cw + gap)
+                val y = margin + (i / cols) * (ch + gap)
+                val bmp = renderScaled(p, 1600)
+                val availH = ch - capH
+                val sc = min(cw / bmp.width, availH / bmp.height)
+                val w = bmp.width * sc; val h = bmp.height * sc
+                val left = x + (cw - w) / 2; val top = y + (availH - h) / 2
+                page.canvas.drawBitmap(bmp, null, RectF(left, top, left + w, top + h), bmpPaint)
+                bmp.recycle()
+                val cap = TextUtils.ellipsize(p.title, tp, cw, TextUtils.TruncateAt.END).toString()
+                page.canvas.drawText(cap, x + cw / 2, top + h + 16f, tp)
+            }
+            doc.finishPage(page)
+        }
+        val f = File(c.cacheDir, "${safe(name)}.pdf")
+        f.outputStream().use { doc.writeTo(it) }
+        doc.close()
+        return f
+    }
+
     private fun safe(n: String) = n.replace(Regex("[^\\p{L}\\p{N}._-]"), "_")
 
     fun saveToGallery(c: Context, bmp: Bitmap, name: String): Boolean {
@@ -96,7 +152,7 @@ object Exporter {
         send(c, f, "application/pdf")
     }
 
-    private fun send(c: Context, f: File, mime: String) {
+    fun send(c: Context, f: File, mime: String) {
         val uri = FileProvider.getUriForFile(c, "${c.packageName}.fileprovider", f)
         val i = Intent(Intent.ACTION_SEND).apply {
             type = mime

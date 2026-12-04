@@ -1,0 +1,21 @@
+<resources>
+    <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#B1C5FF</item>
+        <item name="colorOnPrimary">#002C70</item>
+        <item name="colorPrimaryContainer">#264486</item>
+        <item name="colorOnPrimaryContainer">#DCE5FF</item>
+        <item name="colorSecondaryContainer">#3F4759</item>
+        <item name="colorOnSecondaryContainer">#DAE2F9</item>
+        <item name="colorSurface">#121316</item>
+        <item name="colorOnSurface">#E3E2E9</item>
+        <item name="colorSurfaceVariant">#44474F</item>
+        <item name="colorOnSurfaceVariant">#C4C6D0</item>
+        <item name="colorSurfaceContainer">#1E1F24</item>
+        <item name="colorOutline">#8E9099</item>
+        <item name="colorOutlineVariant">#44474F</item>
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

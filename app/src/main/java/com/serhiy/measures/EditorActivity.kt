@@ -1,24 +1,38 @@
 package com.serhiy.measures
 
+import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
 import android.widget.*
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.R as MR
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.slider.Slider
+import kotlin.math.roundToInt
 
 class EditorActivity : AppCompatActivity() {
     private lateinit var photo: Photo
     private lateinit var mv: MeasureView
-    private lateinit var bLine: Button
-    private lateinit var bEdit: Button
-    private lateinit var bColor: Button
-    private lateinit var bDelete: Button
+    private class Act(val root: LinearLayout, val iv: ImageView, val tv: TextView)
+    private lateinit var aLine: Act
+    private lateinit var aEdit: Act
+    private lateinit var aColor: Act
+    private lateinit var aDelete: Act
+    private lateinit var aExport: Act
 
     private val colors = intArrayOf(
         0xFFAA00AA.toInt(), 0xFFE53935.toInt(), 0xFF1E88E5.toInt(), 0xFF43A047.toInt(),
@@ -29,7 +43,13 @@ class EditorActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Store.init(this)
         photo = Store.photos.firstOrNull { it.id == intent.getStringExtra("id") } ?: run { finish(); return }
-        title = photo.title
+
+        val toolbar = MaterialToolbar(this).apply {
+            title = photo.title
+            setBackgroundColor(themeColor(MR.attr.colorSurface))
+        }
+        setSupportActionBar(toolbar)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         mv = MeasureView(this)
         mv.setBackgroundColor(Color.BLACK)
@@ -37,101 +57,155 @@ class EditorActivity : AppCompatActivity() {
         mv.onSelection = { refreshUi() }
         mv.onCreated = { editLine(it) }
 
-        fun btn(text: String, click: () -> Unit) = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-            this.text = text; setOnClickListener { click() }
-        }
-        bLine = btn("Line") { mv.drawMode = !mv.drawMode; if (mv.drawMode) mv.select(null); refreshUi() }
-        bEdit = btn("Edit") { mv.selected?.let { editLine(it) } }
-        bColor = btn("Color") { mv.selected?.let { pickColor(it) } }
-        bDelete = btn("Delete") { mv.deleteSelected() }
-        val bExport = btn("Export") { export() }
-        val bDone = btn("Done") { finish() }
+        aLine = action(R.drawable.ic_line, "Line") { mv.drawMode = !mv.drawMode; if (mv.drawMode) mv.select(null); refreshUi() }
+        aEdit = action(R.drawable.ic_edit, "Edit") { mv.selected?.let { editLine(it) } }
+        aColor = action(R.drawable.ic_palette, "Color") { mv.selected?.let { pickColor(it) } }
+        aDelete = action(R.drawable.ic_delete, "Delete") { mv.deleteSelected() }
+        aExport = action(R.drawable.ic_share, "Export") { export() }
 
-        val bar = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER }
-        listOf(bLine, bEdit, bColor, bDelete, bExport, bDone).forEach {
-            bar.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val barColor = themeColor(MR.attr.colorSurfaceContainer)
+        window.navigationBarColor = barColor
+        val bar = LinearLayout(this).apply {
+            setBackgroundColor(barColor)
+            setPadding(dp(8), dp(10), dp(8), dp(12))
+            listOf(aLine, aEdit, aColor, aDelete, aExport).forEach { addView(it.root, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
         }
-        val root = LinearLayout(this).apply {
+        setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(mv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-        setContentView(root)
+        })
         refreshUi()
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.add(0, 1, 0, "Done").setIcon(R.drawable.ic_check).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == 1) { finish(); return true }
+        return super.onOptionsItemSelected(item)
+    }
+
+    override fun onSupportNavigateUp(): Boolean { finish(); return true }
+
+    // ---------- bottom action bar ----------
+    private fun action(icon: Int, label: String, click: () -> Unit): Act {
+        val iv = ImageView(this).apply { setImageResource(icon); scaleType = ImageView.ScaleType.CENTER }
+        val tv = TextView(this).apply { text = label; textSize = 11f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) }
+        val tv2 = TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv2, true)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundResource(tv2.resourceId)
+            addView(iv, LinearLayout.LayoutParams(dp(56), dp(32)))
+            addView(tv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            setOnClickListener { click() }
+        }
+        return Act(root, iv, tv)
+    }
+
+    private fun style(a: Act, enabled: Boolean, active: Boolean = false) {
+        a.root.isEnabled = enabled
+        a.root.alpha = if (enabled) 1f else 0.38f
+        a.iv.background = if (active) roundBg(themeColor(MR.attr.colorSecondaryContainer), dp(16).toFloat()) else null
+        a.iv.imageTintList = ColorStateList.valueOf(themeColor(if (active) MR.attr.colorOnSecondaryContainer else MR.attr.colorOnSurfaceVariant))
+        a.tv.setTextColor(themeColor(if (active) MR.attr.colorOnSurface else MR.attr.colorOnSurfaceVariant))
     }
 
     private fun refreshUi() {
         val has = mv.selected != null
-        bEdit.isEnabled = has; bColor.isEnabled = has; bDelete.isEnabled = has
-        bLine.text = if (mv.drawMode) "Cancel" else "Line"
-        supportActionBar?.subtitle = if (mv.drawMode) "Drag on the photo to draw a line"
-        else if (has) "Drag: move • end dots: resize • top dot: rotate" else "Tap a line to select it"
+        style(aLine, true, mv.drawMode)
+        style(aEdit, has); style(aColor, has); style(aDelete, has); style(aExport, true)
+        supportActionBar?.title = photo.title
+        supportActionBar?.subtitle = when {
+            mv.drawMode -> "Drag on the photo to draw a line"
+            has -> "Drag to move • end dots resize • top dot rotates"
+            else -> "Tap a line to select it"
+        }
     }
 
+    // ---------- dialogs ----------
     private fun palette(cur: Int, pick: (Int) -> Unit): LinearLayout {
-        val row = LinearLayout(this).apply { setPadding(0, dp(12), 0, dp(4)) }
         var sel = cur
         val views = colors.map {
-            View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { setMargins(dp(2), 0, dp(2), 0) } }
+            View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) } }
         }
         fun paint() = views.forEachIndexed { i, v ->
             val c = colors[i]
             val on = c == sel
             v.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(c)
-                setStroke(dp(if (on) 4 else 1), if (on) Color.DKGRAY else Color.GRAY)
+                shape = GradientDrawable.OVAL
+                setColor(c)
+                setStroke(dp(if (on) 3 else 1), themeColor(if (on) MR.attr.colorPrimary else MR.attr.colorOutline))
             }
         }
-        views.forEachIndexed { i, v -> v.setOnClickListener { sel = colors[i]; pick(sel); paint() }; row.addView(v) }
+        views.forEachIndexed { i, v -> v.setOnClickListener { sel = colors[i]; pick(sel); paint() } }
         paint()
-        return row
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        views.chunked(4).forEach { r -> box.addView(LinearLayout(this).apply { r.forEach { addView(it) } }) }
+        return box
     }
 
     private fun pickColor(l: MLine) {
-        val box = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0) }
         var c = l.color
-        box.addView(palette(c) { c = it })
-        AlertDialog.Builder(this).setTitle("Line color").setView(box)
+        val box = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(palette(c) { c = it }) }
+        MaterialAlertDialogBuilder(this).setTitle("Line color").setView(box)
             .setPositiveButton("OK") { _, _ -> l.color = c; mv.currentColor = c; mv.invalidate() }
             .setNegativeButton("Cancel", null).show()
     }
 
     private fun editLine(l: MLine) {
         val units = arrayOf("mm", "cm", "m")
-        val et = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            hint = "Length"; setText(l.value)
+        val (til, et) = outlinedField("Length", l.value, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+
+        val tg = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        val ids = units.map { u ->
+            val vid = View.generateViewId()
+            tg.addView(MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply { id = vid; text = u })
+            vid
         }
-        val sp = Spinner(this).apply {
-            adapter = ArrayAdapter(this@EditorActivity, android.R.layout.simple_spinner_dropdown_item, units)
-            setSelection(units.indexOf(l.unit).coerceAtLeast(0))
-        }
+        tg.check(ids[units.indexOf(l.unit).coerceAtLeast(0)])
+
         val row = LinearLayout(this).apply {
-            addView(et, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(sp)
+            gravity = Gravity.CENTER_VERTICAL
+            addView(til, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(tg, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(12) })
         }
-        val sb = SeekBar(this).apply { max = 250; progress = (l.textScale * 100 - 50).toInt().coerceIn(0, 250) }
+        val slider = Slider(this).apply {
+            valueFrom = 0.5f; valueTo = 3f; stepSize = 0.1f
+            value = (l.textScale.coerceIn(0.5f, 3f) * 10).roundToInt() / 10f
+        }
         var col = l.color
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0)
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
             addView(row)
-            addView(TextView(this@EditorActivity).apply { text = "Text size"; setPadding(0, dp(12), 0, 0) })
-            addView(sb)
+            addView(TextView(this@EditorActivity).apply {
+                text = "Text size"; textSize = 12f; setPadding(0, dp(16), 0, 0)
+                setTextColor(themeColor(MR.attr.colorOnSurfaceVariant))
+            })
+            addView(slider)
             addView(palette(col) { col = it })
         }
-        AlertDialog.Builder(this).setTitle("Measurement").setView(box)
+        val d = MaterialAlertDialogBuilder(this).setTitle("Measurement").setView(box)
             .setPositiveButton("OK") { _, _ ->
                 l.value = et.text.toString().trim().replace(',', '.')
-                l.unit = units[sp.selectedItemPosition]
-                l.textScale = (sb.progress + 50) / 100f
+                l.unit = units[ids.indexOf(tg.checkedButtonId).coerceAtLeast(0)]
+                l.textScale = slider.value
                 l.color = col; mv.currentColor = col
                 mv.invalidate()
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton("Cancel", null).create()
+        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        d.show()
         et.requestFocus()
     }
 
     private fun export() {
-        AlertDialog.Builder(this).setTitle("Export")
+        MaterialAlertDialogBuilder(this).setTitle("Export")
             .setItems(arrayOf("Save to gallery", "Share image", "Share PDF")) { _, i ->
                 val bmp = Exporter.render(photo)
                 when (i) {

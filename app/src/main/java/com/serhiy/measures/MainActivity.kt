@@ -2,23 +2,31 @@ package com.serhiy.measures
 
 import android.content.DialogInterface
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.*
 import android.net.Uri
 import android.os.Bundle
 import android.util.LruCache
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
 import android.widget.*
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.R as MR
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -28,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private var shown = listOf<Photo>()
     private lateinit var groupAdapter: GroupAdapter
     private lateinit var photoAdapter: PhotoAdapter
+    private lateinit var empty: TextView
     private val camFile by lazy { File(cacheDir, "camera.jpg") }
     private val thumbs = LruCache<String, Bitmap>(60)
     private val pool = Executors.newFixedThreadPool(2)
@@ -41,32 +50,67 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Store.init(this)
         groupId = Store.groups.first().id
-
         groupAdapter = GroupAdapter()
         photoAdapter = PhotoAdapter()
 
+        val toolbar = MaterialToolbar(this).apply { setBackgroundColor(themeColor(MR.attr.colorSurface)) }
+        setSupportActionBar(toolbar)
+
+        // --- groups rail (left) ---
+        val rail = themeColor(MR.attr.colorSurfaceContainer)
         val groupList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = groupAdapter }
-        val addGroup = Button(this).apply { text = "+ Group"; textSize = 12f; setOnClickListener { newGroup() } }
+        val header = TextView(this).apply {
+            text = "GROUPS"; textSize = 11f; letterSpacing = 0.08f
+            setTextColor(themeColor(MR.attr.colorOnSurfaceVariant))
+            setPadding(dp(16), dp(12), dp(8), dp(8))
+        }
+        val addGroup = MaterialButton(this).apply {
+            setIconResource(R.drawable.ic_add)
+            iconPadding = 0
+            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+            backgroundTintList = ColorStateList.valueOf(themeColor(MR.attr.colorSecondaryContainer))
+            iconTint = ColorStateList.valueOf(themeColor(MR.attr.colorOnSecondaryContainer))
+            contentDescription = "Add group"
+            cornerRadius = dp(16)
+            setOnClickListener { newGroup() }
+        }
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF2B2B2B.toInt())
+            setBackgroundColor(rail)
+            addView(header)
             addView(groupList, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(addGroup, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(addGroup, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)).apply { setMargins(dp(12), dp(8), dp(12), dp(12)) })
         }
 
+        // --- photo grid (right) ---
         val photoList = RecyclerView(this).apply {
-            layoutManager = GridLayoutManager(context, 2); adapter = photoAdapter; setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutManager = GridLayoutManager(context, 2); adapter = photoAdapter
+            clipToPadding = false; setPadding(dp(6), dp(8), dp(6), dp(96))
         }
-        val bNew = Button(this).apply { text = "New photo"; setOnClickListener { newPhoto() } }
-        val right = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(photoList, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(bNew, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        empty = TextView(this).apply {
+            text = "No photos yet\nTap New photo to start measuring"
+            gravity = Gravity.CENTER; textSize = 15f
+            setTextColor(themeColor(MR.attr.colorOnSurfaceVariant))
+        }
+        val fab = ExtendedFloatingActionButton(this).apply {
+            text = "New photo"
+            setIconResource(R.drawable.ic_add)
+            setOnClickListener { newPhoto() }
+        }
+        val right = FrameLayout(this).apply {
+            setBackgroundColor(themeColor(MR.attr.colorSurface))
+            addView(photoList, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(empty, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+            addView(fab, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(16), dp(16)) })
         }
 
         setContentView(LinearLayout(this).apply {
-            addView(left, LinearLayout.LayoutParams(dp(104), MATCH_PARENT))
-            addView(right, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            orientation = LinearLayout.VERTICAL
+            addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(LinearLayout(this@MainActivity).apply {
+                addView(left, LinearLayout.LayoutParams(dp(104), MATCH_PARENT))
+                addView(right, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         })
     }
 
@@ -76,12 +120,13 @@ class MainActivity : AppCompatActivity() {
         if (Store.groups.none { it.id == groupId }) groupId = Store.groups.first().id
         shown = Store.photos.filter { it.groupId == groupId }
         supportActionBar?.subtitle = Store.groups.first { it.id == groupId }.name
+        empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
         groupAdapter.notifyDataSetChanged(); photoAdapter.notifyDataSetChanged()
     }
 
     // ---------- adding photos ----------
     private fun newPhoto() {
-        AlertDialog.Builder(this).setItems(arrayOf("Take photo", "From gallery")) { _, i ->
+        MaterialAlertDialogBuilder(this).setItems(arrayOf("Take photo", "From gallery")) { _, i ->
             if (i == 0) shoot.launch(FileProvider.getUriForFile(this, "$packageName.fileprovider", camFile))
             else pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }.show()
@@ -101,15 +146,19 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- dialogs ----------
     private fun ask(title: String, init: String, ok: (String) -> Unit) {
-        val et = EditText(this).apply { setText(init); setSelection(init.length); setSingleLine() }
-        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(et) }
-        AlertDialog.Builder(this).setTitle(title).setView(box)
+        val (til, et) = outlinedField("Name", init)
+        et.setSingleLine()
+        val box = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(til) }
+        val d = MaterialAlertDialogBuilder(this).setTitle(title).setView(box)
             .setPositiveButton("OK") { _, _ -> et.text.toString().trim().takeIf { it.isNotEmpty() }?.let(ok) }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton("Cancel", null).create()
+        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        d.show()
+        et.requestFocus()
     }
 
     private fun confirm(msg: String, ok: () -> Unit) {
-        AlertDialog.Builder(this).setMessage(msg)
+        MaterialAlertDialogBuilder(this).setMessage(msg)
             .setPositiveButton("Delete") { _: DialogInterface, _: Int -> ok() }
             .setNegativeButton("Cancel", null).show()
     }
@@ -120,25 +169,56 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun groupMenu(g: Group) {
-        val items = if (Store.groups.size > 1) arrayOf("Rename", "Delete") else arrayOf("Rename")
-        AlertDialog.Builder(this).setTitle(g.name).setItems(items) { _, i ->
-            if (i == 0) ask("Rename group", g.name) { g.name = it; Store.save(); refresh() }
-            else confirm("Delete group \"${g.name}\"? Its photos move to another group.") {
-                Store.groups.remove(g)
-                val target = Store.groups.first().id
-                Store.photos.filter { it.groupId == g.id }.forEach { it.groupId = target }
-                Store.save(); refresh()
+        val items = mutableListOf("Rename", "Share as PDF")
+        if (Store.groups.size > 1) items += "Delete group (keep photos)"
+        items += "Delete group and photos"
+        MaterialAlertDialogBuilder(this).setTitle(g.name).setItems(items.toTypedArray()) { _, i ->
+            when (items[i]) {
+                "Rename" -> ask("Rename group", g.name) { g.name = it; Store.save(); refresh() }
+                "Share as PDF" -> sharePdfDialog(g)
+                "Delete group (keep photos)" -> confirm("Delete group \"${g.name}\"? Its photos move to another group.") {
+                    Store.groups.remove(g)
+                    val target = Store.groups.first().id
+                    Store.photos.filter { it.groupId == g.id }.forEach { it.groupId = target }
+                    Store.save(); refresh()
+                }
+                else -> {
+                    val n = Store.photos.count { it.groupId == g.id }
+                    confirm("Delete group \"${g.name}\" and its $n photo(s)? This cannot be undone.") {
+                        Store.photos.filter { it.groupId == g.id }.forEach { Store.delete(it) }
+                        Store.groups.remove(g)
+                        if (Store.groups.isEmpty()) Store.groups += Group("default", "Default")
+                        Store.save(); refresh()
+                    }
+                }
             }
         }.show()
     }
 
+    private fun sharePdfDialog(g: Group) {
+        val list = Store.photos.filter { it.groupId == g.id }
+        if (list.isEmpty()) { Toast.makeText(this, "No photos in this group", Toast.LENGTH_SHORT).show(); return }
+        MaterialAlertDialogBuilder(this).setTitle("Photos per page")
+            .setItems(arrayOf("2 per page", "3 per page", "4 per page")) { _, i ->
+                Toast.makeText(this, "Creating PDF…", Toast.LENGTH_SHORT).show()
+                pool.execute {
+                    try {
+                        val f = Exporter.groupPdf(this, g.name, list, i + 2)
+                        runOnUiThread { Exporter.send(this, f, "application/pdf") }
+                    } catch (e: Throwable) {
+                        runOnUiThread { Toast.makeText(this, "PDF failed", Toast.LENGTH_SHORT).show() }
+                    }
+                }
+            }.show()
+    }
+
     private fun photoMenu(p: Photo) {
         val items = arrayOf("Open", "Rename", "Move to group", "Share image", "Share PDF", "Send to gallery", "Delete")
-        AlertDialog.Builder(this).setTitle(p.title).setItems(items) { _, i ->
+        MaterialAlertDialogBuilder(this).setTitle(p.title).setItems(items) { _, i ->
             when (i) {
                 0 -> open(p)
                 1 -> ask("Rename photo", p.title) { p.title = it; Store.save(); refresh() }
-                2 -> AlertDialog.Builder(this).setTitle("Move to")
+                2 -> MaterialAlertDialogBuilder(this).setTitle("Move to")
                     .setItems(Store.groups.map { it.name }.toTypedArray()) { _, gi ->
                         p.groupId = Store.groups[gi].id; Store.save(); refresh()
                     }.show()
@@ -174,43 +254,64 @@ class MainActivity : AppCompatActivity() {
         override fun getItemCount() = Store.groups.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) = object : RecyclerView.ViewHolder(
             TextView(this@MainActivity).apply {
-                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) }
                 setPadding(dp(8), dp(14), dp(8), dp(14)); gravity = Gravity.CENTER
-                setTextColor(Color.WHITE); textSize = 14f; maxLines = 2
+                textSize = 14f; maxLines = 2; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             }) {}
 
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
             val g = Store.groups[i]
+            val sel = g.id == groupId
             (h.itemView as TextView).apply {
                 text = g.name
-                setBackgroundColor(if (g.id == groupId) 0xFF7B3A3A.toInt() else Color.TRANSPARENT)
+                background = roundBg(if (sel) themeColor(MR.attr.colorSecondaryContainer) else Color.TRANSPARENT, dp(16).toFloat())
+                setTextColor(themeColor(if (sel) MR.attr.colorOnSecondaryContainer else MR.attr.colorOnSurfaceVariant))
                 setOnClickListener { groupId = g.id; refresh() }
                 setOnLongClickListener { groupMenu(g); true }
             }
         }
     }
 
-    private inner class PH(val img: ImageView, val tv: TextView, root: LinearLayout) : RecyclerView.ViewHolder(root)
+    private inner class PH(val img: ImageView, val title: TextView, val sub: TextView, root: MaterialCardView) : RecyclerView.ViewHolder(root)
 
     private inner class PhotoAdapter : RecyclerView.Adapter<PH>() {
         override fun getItemCount() = shown.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): PH {
-            val img = ImageView(this@MainActivity).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0xFFDDDDDD.toInt()) }
-            val tv = TextView(this@MainActivity).apply {
-                gravity = Gravity.CENTER; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(4), dp(4), dp(4), dp(6))
+            val ctx = this@MainActivity
+            val img = ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(themeColor(MR.attr.colorSurfaceVariant))
             }
-            val root = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
-                addView(img, LinearLayout.LayoutParams(MATCH_PARENT, dp(130)))
-                addView(tv, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            val title = TextView(ctx).apply {
+                textSize = 14f; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(themeColor(MR.attr.colorOnSurface))
             }
-            return PH(img, tv, root)
+            val sub = TextView(ctx).apply { textSize = 12f; setTextColor(themeColor(MR.attr.colorOnSurfaceVariant)) }
+            val texts = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(12))
+                addView(title); addView(sub)
+            }
+            val card = MaterialCardView(ctx).apply {
+                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
+                radius = dp(16).toFloat(); cardElevation = 0f
+                setCardBackgroundColor(themeColor(MR.attr.colorSurfaceContainer))
+                strokeWidth = dp(1); setStrokeColor(themeColor(MR.attr.colorOutlineVariant))
+                isClickable = true; isFocusable = true
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(img, LinearLayout.LayoutParams(MATCH_PARENT, dp(120)))
+                    addView(texts)
+                })
+            }
+            return PH(img, title, sub, card)
         }
 
         override fun onBindViewHolder(h: PH, i: Int) {
             val p = shown[i]
-            h.tv.text = p.title
+            h.title.text = p.title
+            val n = p.lines.size
+            h.sub.text = if (n == 0) "No measurements" else "$n measurement" + if (n == 1) "" else "s"
             val key = "${p.id}:${p.rev}"
             h.img.tag = key
             val cached = thumbs.get(key)
