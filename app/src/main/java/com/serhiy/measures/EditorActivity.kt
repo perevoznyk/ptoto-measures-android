@@ -161,36 +161,41 @@ class EditorActivity : AppCompatActivity() {
         val units = arrayOf("mm", "cm", "m")
         val (til, et) = outlinedField("Length", l.value, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
 
+        // segmented unit switch: full width, three equal segments
         val tg = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
         val ids = units.map { u ->
             val vid = View.generateViewId()
-            tg.addView(MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply { id = vid; text = u })
+            tg.addView(MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
+                id = vid; text = u; maxLines = 1
+                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            })
             vid
         }
         tg.check(ids[units.indexOf(l.unit).coerceAtLeast(0)])
 
-        val row = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(til, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(tg, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(12) })
-        }
         val slider = Slider(this).apply {
             valueFrom = 0.5f; valueTo = 3f; stepSize = 0.1f
             value = (l.textScale.coerceIn(0.5f, 3f) * 10).roundToInt() / 10f
+            isTickVisible = false
         }
         var col = l.color
+        fun label(t: String) = TextView(this).apply {
+            text = t; textSize = 12f; setPadding(0, dp(16), 0, 0)
+            setTextColor(themeColor(MR.attr.colorOnSurfaceVariant))
+        }
+        // vertical stack inside a ScrollView so everything stays reachable on small screens
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(8), dp(24), 0)
-            addView(row)
-            addView(TextView(this@EditorActivity).apply {
-                text = "Text size"; textSize = 12f; setPadding(0, dp(16), 0, 0)
-                setTextColor(themeColor(MR.attr.colorOnSurfaceVariant))
-            })
-            addView(slider)
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+            addView(til, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(tg, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+            addView(label("Text size"))
+            addView(slider, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(label("Color"))
             addView(palette(col) { col = it })
         }
-        val d = MaterialAlertDialogBuilder(this).setTitle("Measurement").setView(box)
+        val scroll = ScrollView(this).apply { addView(box) }
+        val d = MaterialAlertDialogBuilder(this).setTitle("Measurement").setView(scroll)
             .setPositiveButton("OK") { _, _ ->
                 l.value = et.text.toString().trim().replace(',', '.')
                 l.unit = units[ids.indexOf(tg.checkedButtonId).coerceAtLeast(0)]
@@ -199,7 +204,8 @@ class EditorActivity : AppCompatActivity() {
                 mv.invalidate()
             }
             .setNegativeButton("Cancel", null).create()
-        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        d.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         d.show()
         et.requestFocus()
     }
