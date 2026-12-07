@@ -29,8 +29,8 @@ object Renderer {
             if (len < 1f) continue
             val ux = dx / len
             val uy = dy / len
-            val h = minOf(16f * s, len / 3f)
-            stroke.color = l.color; stroke.strokeWidth = 3f * s
+            val h = minOf(16f * s * (0.6f + 0.4f * l.thickness), len / 3f)
+            stroke.color = l.color; stroke.strokeWidth = 3f * s * l.thickness
             c.drawLine(l.x1, l.y1, l.x2, l.y2, stroke)
             fill.color = l.color
             head(c, l.x2, l.y2, ux, uy, h)

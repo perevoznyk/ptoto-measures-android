@@ -178,6 +178,11 @@ class EditorActivity : AppCompatActivity() {
             value = (l.textScale.coerceIn(0.5f, 3f) * 10).roundToInt() / 10f
             isTickVisible = false
         }
+        val thick = Slider(this).apply {
+            valueFrom = 0.5f; valueTo = 4f; stepSize = 0.1f
+            value = (l.thickness.coerceIn(0.5f, 4f) * 10).roundToInt() / 10f
+            isTickVisible = false
+        }
         var col = l.color
         fun label(t: String) = TextView(this).apply {
             text = t; textSize = 12f; setPadding(0, dp(16), 0, 0)
@@ -191,6 +196,8 @@ class EditorActivity : AppCompatActivity() {
             addView(tg, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
             addView(label("Text size"))
             addView(slider, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(label("Line thickness"))
+            addView(thick, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(label("Color"))
             addView(palette(col) { col = it })
         }
@@ -200,6 +207,7 @@ class EditorActivity : AppCompatActivity() {
                 l.value = et.text.toString().trim().replace(',', '.')
                 l.unit = units[ids.indexOf(tg.checkedButtonId).coerceAtLeast(0)]
                 l.textScale = slider.value
+                l.thickness = thick.value
                 l.color = col; mv.currentColor = col
                 mv.invalidate()
             }

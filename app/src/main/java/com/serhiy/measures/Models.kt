@@ -18,7 +18,8 @@ fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 class MLine(
     var x1: Float, var y1: Float, var x2: Float, var y2: Float,
     var value: String = "", var unit: String = "cm",
-    var color: Int = Color.rgb(170, 0, 170), var textScale: Float = 1f
+    var color: Int = Color.rgb(170, 0, 170), var textScale: Float = 1f,
+    var thickness: Float = 1f
 ) {
     val label get() = if (value.isBlank()) "?" else "$value $unit"
 
@@ -26,14 +27,15 @@ class MLine(
         .put("x1", x1.toDouble()).put("y1", y1.toDouble())
         .put("x2", x2.toDouble()).put("y2", y2.toDouble())
         .put("value", value).put("unit", unit)
-        .put("color", color).put("ts", textScale.toDouble())
+        .put("color", color).put("ts", textScale.toDouble()).put("th", thickness.toDouble())
 
     companion object {
         fun from(o: JSONObject) = MLine(
             o.getDouble("x1").toFloat(), o.getDouble("y1").toFloat(),
             o.getDouble("x2").toFloat(), o.getDouble("y2").toFloat(),
             o.optString("value"), o.optString("unit", "cm"),
-            o.optInt("color", Color.rgb(170, 0, 170)), o.optDouble("ts", 1.0).toFloat()
+            o.optInt("color", Color.rgb(170, 0, 170)), o.optDouble("ts", 1.0).toFloat(),
+            o.optDouble("th", 1.0).toFloat()
         )
     }
 }
