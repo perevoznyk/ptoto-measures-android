@@ -18,8 +18,8 @@ fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 class MLine(
     var x1: Float, var y1: Float, var x2: Float, var y2: Float,
     var value: String = "", var unit: String = "cm",
-    var color: Int = Color.rgb(170, 0, 170), var textScale: Float = 1f,
-    var thickness: Float = 1f
+    var color: Int = Color.rgb(170, 0, 170), var textScale: Float = 2.5f,
+    var thickness: Float = 2.5f
 ) {
     val label get() = if (value.isBlank()) "?" else "$value $unit"
 

@@ -18,6 +18,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -53,7 +55,17 @@ class MainActivity : AppCompatActivity() {
         groupAdapter = GroupAdapter()
         photoAdapter = PhotoAdapter()
 
-        val toolbar = MaterialToolbar(this).apply { setBackgroundColor(themeColor(MR.attr.colorSurface)) }
+        val primary = themeColor(MR.attr.colorPrimary)
+        val onPrimary = themeColor(MR.attr.colorOnPrimary, Color.WHITE)
+        val toolbar = MaterialToolbar(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setTitleTextColor(onPrimary)
+            setSubtitleTextColor(ColorUtils.setAlphaComponent(onPrimary, 200))
+            setPadding(0, 0, 0, dp(10))
+        }
+        window.statusBarColor = primary
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
+            ColorUtils.calculateLuminance(primary) > 0.5
         setSupportActionBar(toolbar)
 
         // --- groups rail (left) ---
@@ -106,8 +118,11 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(primary)
             addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            // content "sheet" with rounded top corners on the blue header background
             addView(LinearLayout(this@MainActivity).apply {
+                roundTop(dp(24).toFloat())
                 addView(left, LinearLayout.LayoutParams(dp(104), MATCH_PARENT))
                 addView(right, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))

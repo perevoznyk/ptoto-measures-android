@@ -149,19 +149,47 @@ class EditorActivity : AppCompatActivity() {
         return box
     }
 
+    /** Style screen: text size, line thickness and the (single) colour selector. */
     private fun pickColor(l: MLine) {
-        var c = l.color
-        val box = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(palette(c) { c = it }) }
-        MaterialAlertDialogBuilder(this).setTitle("Line color").setView(box)
-            .setPositiveButton("OK") { _, _ -> l.color = c; mv.currentColor = c; mv.invalidate() }
+        val sizeSlider = Slider(this).apply {
+            valueFrom = 0.5f; valueTo = 6f; stepSize = 0.1f
+            value = (l.textScale.coerceIn(0.5f, 6f) * 10).roundToInt() / 10f
+            isTickVisible = false
+        }
+        val thick = Slider(this).apply {
+            valueFrom = 0.5f; valueTo = 6f; stepSize = 0.1f
+            value = (l.thickness.coerceIn(0.5f, 6f) * 10).roundToInt() / 10f
+            isTickVisible = false
+        }
+        var col = l.color
+        fun label(t: String, top: Int = 16) = TextView(this).apply {
+            text = t; textSize = 12f; setPadding(0, dp(top), 0, 0)
+            setTextColor(themeColor(MR.attr.colorOnSurfaceVariant))
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(0), dp(24), dp(8))
+            addView(label("Text size", 0))
+            addView(sizeSlider, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(label("Line thickness"))
+            addView(thick, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(label("Color"))
+            addView(palette(col) { col = it })
+        }
+        MaterialAlertDialogBuilder(this).setTitle("Line style").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("OK") { _, _ ->
+                l.textScale = sizeSlider.value
+                l.thickness = thick.value
+                l.color = col; mv.currentColor = col
+                mv.invalidate()
+            }
             .setNegativeButton("Cancel", null).show()
     }
 
+    /** Edit screen: only length and unit. */
     private fun editLine(l: MLine) {
         val units = arrayOf("mm", "cm", "m")
         val (til, et) = outlinedField("Length", l.value, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-
-        // segmented unit switch: full width, three equal segments
         val tg = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
         val ids = units.map { u ->
             val vid = View.generateViewId()
@@ -172,43 +200,16 @@ class EditorActivity : AppCompatActivity() {
             vid
         }
         tg.check(ids[units.indexOf(l.unit).coerceAtLeast(0)])
-
-        val slider = Slider(this).apply {
-            valueFrom = 0.5f; valueTo = 3f; stepSize = 0.1f
-            value = (l.textScale.coerceIn(0.5f, 3f) * 10).roundToInt() / 10f
-            isTickVisible = false
-        }
-        val thick = Slider(this).apply {
-            valueFrom = 0.5f; valueTo = 4f; stepSize = 0.1f
-            value = (l.thickness.coerceIn(0.5f, 4f) * 10).roundToInt() / 10f
-            isTickVisible = false
-        }
-        var col = l.color
-        fun label(t: String) = TextView(this).apply {
-            text = t; textSize = 12f; setPadding(0, dp(16), 0, 0)
-            setTextColor(themeColor(MR.attr.colorOnSurfaceVariant))
-        }
-        // vertical stack inside a ScrollView so everything stays reachable on small screens
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(8), dp(24), dp(8))
             addView(til, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(tg, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
-            addView(label("Text size"))
-            addView(slider, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(label("Line thickness"))
-            addView(thick, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(label("Color"))
-            addView(palette(col) { col = it })
         }
-        val scroll = ScrollView(this).apply { addView(box) }
-        val d = MaterialAlertDialogBuilder(this).setTitle("Measurement").setView(scroll)
+        val d = MaterialAlertDialogBuilder(this).setTitle("Measurement").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("OK") { _, _ ->
                 l.value = et.text.toString().trim().replace(',', '.')
                 l.unit = units[ids.indexOf(tg.checkedButtonId).coerceAtLeast(0)]
-                l.textScale = slider.value
-                l.thickness = thick.value
-                l.color = col; mv.currentColor = col
                 mv.invalidate()
             }
             .setNegativeButton("Cancel", null).create()

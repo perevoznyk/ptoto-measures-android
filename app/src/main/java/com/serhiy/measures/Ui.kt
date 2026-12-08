@@ -2,8 +2,11 @@ package com.serhiy.measures
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.view.View
+import android.view.ViewOutlineProvider
 import com.google.android.material.R as MR
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
@@ -23,4 +26,14 @@ fun Context.outlinedField(label: String, init: String = "", type: Int = InputTyp
     et.setSelection(init.length)
     til.addView(et)
     return til to et
+}
+
+/** Clips the view (and its children) to rounded top corners. */
+fun View.roundTop(radiusPx: Float) {
+    outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(v: View, o: Outline) {
+            o.setRoundRect(0, 0, v.width, (v.height + radiusPx).toInt(), radiusPx)
+        }
+    }
+    clipToOutline = true
 }
