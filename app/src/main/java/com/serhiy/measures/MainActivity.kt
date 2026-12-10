@@ -17,7 +17,12 @@ import android.widget.*
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import android.graphics.drawable.GradientDrawable
+import androidx.activity.OnBackPressedCallback
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.GravityCompat
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.recyclerview.widget.GridLayoutManager
@@ -39,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var groupAdapter: GroupAdapter
     private lateinit var photoAdapter: PhotoAdapter
     private lateinit var empty: TextView
+    private lateinit var drawer: DrawerLayout
     private val camFile by lazy { File(cacheDir, "camera.jpg") }
     private val thumbs = LruCache<String, Bitmap>(60)
     private val pool = Executors.newFixedThreadPool(2)
@@ -68,33 +74,37 @@ class MainActivity : AppCompatActivity() {
             ColorUtils.calculateLuminance(primary) > 0.5
         setSupportActionBar(toolbar)
 
-        // --- groups rail (left) ---
-        val rail = themeColor(MR.attr.colorSurfaceContainer)
+        // --- groups panel: slides in from the left (like Gmail) ---
         val groupList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = groupAdapter }
         val header = TextView(this).apply {
-            text = "GROUPS"; textSize = 11f; letterSpacing = 0.08f
-            setTextColor(themeColor(MR.attr.colorOnSurfaceVariant))
-            setPadding(dp(16), dp(12), dp(8), dp(8))
+            text = "Groups"; textSize = 22f
+            setTextColor(themeColor(MR.attr.colorOnSurface))
+            setPadding(dp(24), dp(24), dp(24), dp(12))
         }
+        val onSec = themeColor(MR.attr.colorOnSecondaryContainer)
         val addGroup = MaterialButton(this).apply {
+            text = "New group"
             setIconResource(R.drawable.ic_add)
-            iconPadding = 0
-            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
             backgroundTintList = ColorStateList.valueOf(themeColor(MR.attr.colorSecondaryContainer))
-            iconTint = ColorStateList.valueOf(themeColor(MR.attr.colorOnSecondaryContainer))
-            contentDescription = "Add group"
+            setTextColor(onSec)
+            iconTint = ColorStateList.valueOf(onSec)
             cornerRadius = dp(16)
-            setOnClickListener { newGroup() }
+            setOnClickListener { drawer.closeDrawer(GravityCompat.START); newGroup() }
         }
-        val left = LinearLayout(this).apply {
+        val r = dp(20).toFloat()
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(rail)
+            background = GradientDrawable().apply {
+                setColor(themeColor(MR.attr.colorSurfaceContainer))
+                cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+            }
+            isClickable = true   // don't let touches fall through to the content behind
             addView(header)
             addView(groupList, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(addGroup, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)).apply { setMargins(dp(12), dp(8), dp(12), dp(12)) })
+            addView(addGroup, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)).apply { setMargins(dp(16), dp(8), dp(16), dp(16)) })
         }
 
-        // --- photo grid (right) ---
+        // --- photo grid ---
         val photoList = RecyclerView(this).apply {
             layoutManager = GridLayoutManager(context, 2); adapter = photoAdapter
             clipToPadding = false; setPadding(dp(6), dp(8), dp(6), dp(96))
@@ -109,23 +119,39 @@ class MainActivity : AppCompatActivity() {
             setIconResource(R.drawable.ic_add)
             setOnClickListener { newPhoto() }
         }
-        val right = FrameLayout(this).apply {
+        // content "sheet" with rounded top corners on the blue header background
+        val sheet = FrameLayout(this).apply {
             setBackgroundColor(themeColor(MR.attr.colorSurface))
+            roundTop(dp(24).toFloat())
             addView(photoList, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(empty, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
             addView(fab, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(16), dp(16)) })
         }
-
-        setContentView(LinearLayout(this).apply {
+        val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(primary)
             addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // content "sheet" with rounded top corners on the blue header background
-            addView(LinearLayout(this@MainActivity).apply {
-                roundTop(dp(24).toFloat())
-                addView(left, LinearLayout.LayoutParams(dp(104), MATCH_PARENT))
-                addView(right, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(sheet, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+
+        drawer = DrawerLayout(this).apply {
+            addView(main, DrawerLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(panel, DrawerLayout.LayoutParams(dp(300), MATCH_PARENT, Gravity.START))
+        }
+        panel.elevation = dp(16).toFloat()
+        setContentView(drawer)
+
+        // hamburger icon opens the panel
+        toolbar.navigationIcon = ContextCompat.getDrawable(this, R.drawable.ic_menu)!!.mutate().apply { setTint(onPrimary) }
+        toolbar.navigationContentDescription = "Groups"
+        toolbar.setNavigationOnClickListener { drawer.openDrawer(GravityCompat.START) }
+
+        // back button closes the panel first
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawer.isDrawerOpen(GravityCompat.START)) drawer.closeDrawer(GravityCompat.START)
+                else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+            }
         })
     }
 
@@ -269,9 +295,9 @@ class MainActivity : AppCompatActivity() {
         override fun getItemCount() = Store.groups.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) = object : RecyclerView.ViewHolder(
             TextView(this@MainActivity).apply {
-                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) }
-                setPadding(dp(8), dp(14), dp(8), dp(14)); gravity = Gravity.CENTER
-                textSize = 14f; maxLines = 2; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(12), dp(2), dp(12), dp(2)) }
+                setPadding(dp(20), dp(14), dp(20), dp(14)); gravity = Gravity.CENTER_VERTICAL
+                textSize = 15f; maxLines = 1; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             }) {}
 
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
@@ -281,7 +307,7 @@ class MainActivity : AppCompatActivity() {
                 text = g.name
                 background = roundBg(if (sel) themeColor(MR.attr.colorSecondaryContainer) else Color.TRANSPARENT, dp(16).toFloat())
                 setTextColor(themeColor(if (sel) MR.attr.colorOnSecondaryContainer else MR.attr.colorOnSurfaceVariant))
-                setOnClickListener { groupId = g.id; refresh() }
+                setOnClickListener { groupId = g.id; refresh(); drawer.closeDrawer(GravityCompat.START) }
                 setOnLongClickListener { groupMenu(g); true }
             }
         }
